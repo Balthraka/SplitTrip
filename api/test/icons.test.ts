@@ -1,6 +1,6 @@
 // Home-screen icon: the three head lines, a relative manifest, and clean PNGs of the right sizes. Reads files only.
 import { describe, expect, it } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -22,11 +22,22 @@ describe('home-screen icon', () => {
     expect(manifest.icons.map((i: any) => [i.sizes, i.purpose])).toEqual([['192x192', 'any maskable'], ['512x512', 'any maskable']]);
   });
 
-  it('the PNGs are 180, 192 and 512 square with no text or EXIF chunks', () => {
-    for (const n of [180, 192, 512]) {
-      const b = readFileSync(join(web, `icons/icon-${n}.png`));
+  it('the head also has a browser-tab favicon and share-card (Open Graph) tags that point at files that exist', () => {
+    const head = page.slice(page.indexOf('<head>'), page.indexOf('</head>'));
+    expect(head).toContain('<link rel="icon" type="image/png" sizes="32x32" href="icons/icon-32.png">');
+    expect(head).toContain('<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">');
+    expect(head).toContain('<meta property="og:title" content="SplitTrip">');
+    expect(head).toContain('<meta name="twitter:card" content="summary_large_image">');
+    const og = /<meta property="og:image" content="([^"]+)">/.exec(head)![1];
+    expect(og).toMatch(/^https:\/\/[^/]+\/SplitTrip\/icons\/og-image\.png$/);
+    for (const f of ['icon-32.png', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'og-image.png', 'manifest.webmanifest']) expect(existsSync(join(web, 'icons', f)), f).toBe(true);
+  });
+
+  it('the PNGs are the right square sizes (the share card 1200x630) with no text or EXIF chunks', () => {
+    for (const [name, w, h] of [['icon-32', 32, 32], ['icon-180', 180, 180], ['icon-192', 192, 192], ['icon-512', 512, 512], ['og-image', 1200, 630]] as const) {
+      const b = readFileSync(join(web, `icons/${name}.png`));
       expect(b.subarray(1, 4).toString()).toBe('PNG');
-      expect([b.readUInt32BE(16), b.readUInt32BE(20)]).toEqual([n, n]);
+      expect([b.readUInt32BE(16), b.readUInt32BE(20)]).toEqual([w, h]);
       const chunks: string[] = []; let i = 8;
       while (i < b.length) { chunks.push(b.subarray(i + 4, i + 8).toString()); i += 12 + b.readUInt32BE(i); }
       expect(chunks.filter(c => /^(tEXt|iTXt|zTXt|eXIf)$/.test(c))).toEqual([]);
